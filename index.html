@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEXUS — Desafie a IA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ─── Reset & Variables ─── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #050810;
+      --bg2:       #080d1a;
+      --surface:   rgba(255,255,255,0.04);
+      --border:    rgba(255,255,255,0.08);
+      --cyan:      #00e5ff;
+      --cyan-dim:  rgba(0,229,255,0.15);
+      --cyan-glow: rgba(0,229,255,0.35);
+      --amber:     #ffb300;
+      --red:       #ff3860;
+      --text:      #e8eaf6;
+      --muted:     #546e7a;
+      --font-head: 'Syne', sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-mono);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ─── Noise Grain Overlay ─── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none; z-index: 9999; opacity: 0.4;
+    }
+
+    /* ─── Grid Background ─── */
+    .grid-bg {
+      position: fixed; inset: 0; pointer-events: none;
+      background-image:
+        linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, black 40%, transparent 100%);
+    }
+
+    /* ─── Signature Screen ─── */
+    #signature-screen {
+      position: fixed; inset: 0; z-index: 1000;
+      background: var(--bg);
+      display: flex; align-items: center; justify-content: center;
+      flex-direction: column; gap: 1rem;
+    }
+
+    #signature-screen svg {
+      width: min(520px, 85vw);
+      height: auto;
+      overflow: visible;
+    }
+
+    /* Each path will be animated via JS */
+    #sig-path {
+      fill: none;
+      stroke: var(--cyan);
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      filter: drop-shadow(0 0 8px var(--cyan-glow));
+    }
+
+    #sig-label {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      letter-spacing: 0.35em;
+      color: var(--muted);
+      text-transform: uppercase;
+      opacity: 0;
+      transition: opacity 0.6s ease;
+    }
+
+    /* ─── Main Content ─── */
+    #app {
+      opacity: 0;
+      transition: opacity 1s ease;
+      pointer-events: none;
+    }
+    #app.visible {
+      opacity: 1;
+      pointer-events: all;
+    }
+
+    /* ─── Header ─── */
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 1.5rem 3rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .logo {
+      font-family: var(--font-head);
+      font-size: 1.1rem;
+      font-weight: 800;
+      letter-spacing: 0.2em;
+      color: var(--cyan);
+    }
+    .logo span { color: var(--text); opacity: 0.4; font-weight: 400; }
+    .header-tag {
+      font-size: 0.65rem;
+      letter-spacing: 0.3em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    /* ─── Hero ─── */
+    .hero {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 3rem;
+      align-items: center;
+      min-height: calc(100vh - 65px);
+      padding: 3rem 3rem 3rem 3rem;
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+
+    .hero-left { display: flex; flex-direction: column; gap: 1.5rem; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 0.5rem;
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      padding: 0.35rem 0.9rem;
+      font-size: 0.65rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      background: var(--cyan-dim);
+      width: fit-content;
+    }
+    .badge::before {
+      content: '';
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 8px var(--cyan);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.5; transform: scale(0.8); }
+    }
+
+    h1 {
+      font-family: var(--font-head);
+      font-size: clamp(2.4rem, 4vw, 3.8rem);
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+    }
+    h1 .accent { color: var(--cyan); }
+    h1 .dim    { color: var(--muted); }
+
+    .hero-sub {
+      font-size: 0.9rem;
+      line-height: 1.7;
+      color: var(--muted);
+      max-width: 38ch;
+    }
+
+    .stats {
+      display: flex; gap: 2rem; margin-top: 0.5rem;
+    }
+    .stat { display: flex; flex-direction: column; gap: 0.25rem; }
+    .stat-val {
+      font-family: var(--font-head);
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .stat-val .cyan { color: var(--cyan); }
+    .stat-lbl {
+      font-size: 0.6rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    /* ─── Game Panel ─── */
+    .game-panel {
+      position: relative;
+      display: flex; flex-direction: column; align-items: center; gap: 1.5rem;
+      padding: 2.5rem;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      background: var(--surface);
+      backdrop-filter: blur(20px);
+      box-shadow:
+        0 0 0 1px rgba(0,229,255,0.06),
+        0 32px 64px rgba(0,0,0,0.5),
+        inset 0 1px 0 rgba(255,255,255,0.05);
+    }
+    .game-panel::before {
+      content: '';
+      position: absolute; top: -1px; left: 20%; right: 20%; height: 1px;
+      background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+    }
+
+    /* ─── Status Bar ─── */
+    .status-bar {
+      display: flex; align-items: center; gap: 0.75rem;
+      font-size: 0.7rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+    }
+    .status-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 10px var(--cyan);
+      transition: all 0.3s ease;
+    }
+    .status-dot.amber { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+    .status-dot.red   { background: var(--red);   box-shadow: 0 0 10px var(--red);   }
+    #status-text {
+      color: var(--text);
+      transition: all 0.3s ease;
+    }
+
+    /* ─── Board ─── */
+    .board {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      width: 100%;
+      max-width: 340px;
+    }
+
+    .cell {
+      aspect-ratio: 1;
+      display: flex; align-items: center; justify-content: center;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: rgba(255,255,255,0.02);
+      font-family: var(--font-head);
+      font-size: clamp(1.8rem, 5vw, 2.6rem);
+      font-weight: 800;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      transition:
+        background 0.2s ease,
+        border-color 0.2s ease,
+        transform 0.15s ease,
+        box-shadow 0.2s ease;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    .cell:hover:not(.taken) {
+      background: rgba(0,229,255,0.06);
+      border-color: rgba(0,229,255,0.25);
+      transform: scale(1.03);
+    }
+    .cell.taken { cursor: default; }
+    .cell::after {
+      content: '';
+      position: absolute; inset: 0;
+      background: radial-gradient(circle at 50% 50%, var(--cyan-dim) 0%, transparent 70%);
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+    .cell.x-mark::after { background: radial-gradient(circle at 50% 50%, rgba(0,229,255,0.18) 0%, transparent 70%); opacity: 1; }
+    .cell.o-mark::after { background: radial-gradient(circle at 50% 50%, rgba(255,179,0,0.14) 0%, transparent 70%); opacity: 1; }
+
+    .cell.x-mark {
+      color: var(--cyan);
+      border-color: rgba(0,229,255,0.3);
+      text-shadow: 0 0 20px var(--cyan-glow);
+    }
+    .cell.o-mark {
+      color: var(--amber);
+      border-color: rgba(255,179,0,0.25);
+      text-shadow: 0 0 20px rgba(255,179,0,0.5);
+    }
+
+    .cell.winning {
+      background: rgba(0,229,255,0.1) !important;
+      border-color: var(--cyan) !important;
+      box-shadow: 0 0 24px rgba(0,229,255,0.3), inset 0 0 16px rgba(0,229,255,0.05);
+      animation: win-flash 0.5s ease forwards;
+    }
+    .cell.winning.o-mark {
+      background: rgba(255,179,0,0.1) !important;
+      border-color: var(--amber) !important;
+      box-shadow: 0 0 24px rgba(255,179,0,0.3), inset 0 0 16px rgba(255,179,0,0.05);
+    }
+    @keyframes win-flash {
+      0%   { transform: scale(1); }
+      40%  { transform: scale(1.08); }
+      100% { transform: scale(1); }
+    }
+
+    /* Click ripple */
+    .cell .ripple {
+      position: absolute;
+      border-radius: 50%;
+      transform: scale(0);
+      animation: ripple-anim 0.5s ease;
+      background: rgba(0,229,255,0.2);
+      pointer-events: none;
+    }
+    @keyframes ripple-anim {
+      to { transform: scale(4); opacity: 0; }
+    }
+
+    /* Appear animation */
+    .cell .mark {
+      display: block;
+      animation: pop-in 0.2s cubic-bezier(0.34,1.56,0.64,1) forwards;
+    }
+    @keyframes pop-in {
+      from { transform: scale(0) rotate(-15deg); opacity: 0; }
+      to   { transform: scale(1) rotate(0deg);  opacity: 1; }
+    }
+
+    /* ─── Reset Button ─── */
+    .reset-btn {
+      display: flex; align-items: center; gap: 0.6rem;
+      padding: 0.7rem 1.8rem;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.25s ease;
+    }
+    .reset-btn:hover {
+      border-color: var(--cyan);
+      color: var(--cyan);
+      box-shadow: 0 0 18px var(--cyan-dim);
+    }
+    .reset-btn svg { width: 14px; height: 14px; transition: transform 0.4s ease; }
+    .reset-btn:hover svg { transform: rotate(180deg); }
+
+    /* ─── Score ─── */
+    .scoreboard {
+      display: flex; gap: 1.5rem;
+      border-top: 1px solid var(--border);
+      padding-top: 1.2rem;
+      width: 100%;
+      justify-content: center;
+    }
+    .score-item {
+      display: flex; flex-direction: column; align-items: center; gap: 0.3rem;
+    }
+    .score-num {
+      font-family: var(--font-head);
+      font-size: 1.5rem;
+      font-weight: 700;
+    }
+    .score-num.x  { color: var(--cyan); }
+    .score-num.o  { color: var(--amber); }
+    .score-num.d  { color: var(--muted); }
+    .score-lbl    {
+      font-size: 0.55rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    /* ─── Footer ─── */
+    footer {
+      text-align: center;
+      padding: 2.5rem 1rem;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.65rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+    }
+    footer a { color: var(--cyan); text-decoration: none; }
+
+    /* ─── Responsive ─── */
+    @media (max-width: 820px) {
+      header { padding: 1.2rem 1.5rem; }
+      .header-tag { display: none; }
+      .hero {
+        grid-template-columns: 1fr;
+        padding: 2rem 1.5rem 3rem;
+        min-height: unset;
+        gap: 3rem;
+      }
+      .hero-left { align-items: center; text-align: center; }
+      .hero-sub { max-width: 100%; }
+      .stats { justify-content: center; }
+      .board { max-width: 300px; }
+    }
+
+    @media (max-width: 480px) {
+      .board { max-width: 280px; gap: 8px; }
+      .game-panel { padding: 1.75rem 1.25rem; }
+      h1 { font-size: 2rem; }
+    }
+
+    /* ─── Signature fade-out ─── */
+    #signature-screen.fade-out {
+      animation: screen-fade 0.8s ease forwards;
+    }
+    @keyframes screen-fade {
+      from { opacity: 1; transform: scale(1); }
+      to   { opacity: 0; transform: scale(1.04); pointer-events: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="grid-bg"></div>
+
+  <!-- ─── Signature Screen ─── -->
+  <div id="signature-screen">
+    <!--
+      SVG path for a handwritten-style "feito por Davi Makarov"
+      Using a clean cursive SVG path rendered via stroke-dasharray animation
+    -->
+    <svg viewBox="0 0 520 90" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <filter id="glow">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="3" result="blur"/>
+          <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+      <!-- Text rendered as a path-stroked SVG for animation -->
+      <text
+        id="sig-text"
+        x="260" y="62"
+        text-anchor="middle"
+        font-family="'Syne', sans-serif"
+        font-size="42"
+        font-weight="700"
+        fill="none"
+        stroke="var(--cyan)"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        filter="url(#glow)"
+        style="letter-spacing:-0.01em"
+      >feito por Davi Makarov</text>
+    </svg>
+    <div id="sig-label">assinatura digital</div>
+  </div>
+
+  <!-- ─── Main App ─── -->
+  <div id="app">
+    <header>
+      <div class="logo">NEXUS <span>/ v3.1</span></div>
+      <div class="header-tag">Tactical AI Engine — Zero Defeats</div>
+    </header>
+
+    <main class="hero">
+      <!-- Left: Copy -->
+      <div class="hero-left">
+        <div class="badge">IA Ativa</div>
+
+        <h1>
+          Você<br>
+          <span class="dim">consegue</span><br>
+          <span class="accent">vencer?</span>
+        </h1>
+
+        <p class="hero-sub">
+          Uma inteligência artificial calibrada com estratégia perfeita.
+          Toda jogada é calculada. Toda brecha é bloqueada.
+          Nenhum humano venceu até hoje.
+        </p>
+
+        <div class="stats">
+          <div class="stat">
+            <div class="stat-val"><span class="cyan">0</span></div>
+            <div class="stat-lbl">Vitórias humanas</div>
+          </div>
+          <div class="stat">
+            <div class="stat-val">∞</div>
+            <div class="stat-lbl">Jogadas analisadas</div>
+          </div>
+          <div class="stat">
+            <div class="stat-val"><span class="cyan">100%</span></div>
+            <div class="stat-lbl">Taxa de invencibilidade</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Game -->
+      <div class="game-panel">
+        <!-- Status -->
+        <div class="status-bar">
+          <div class="status-dot" id="status-dot"></div>
+          <span id="status-text">Sua vez — jogue com X</span>
+        </div>
+
+        <!-- Board -->
+        <div class="board" id="board">
+          <div class="cell" data-index="0"></div>
+          <div class="cell" data-index="1"></div>
+          <div class="cell" data-index="2"></div>
+          <div class="cell" data-index="3"></div>
+          <div class="cell" data-index="4"></div>
+          <div class="cell" data-index="5"></div>
+          <div class="cell" data-index="6"></div>
+          <div class="cell" data-index="7"></div>
+          <div class="cell" data-index="8"></div>
+        </div>
+
+        <!-- Reset -->
+        <button class="reset-btn" id="reset-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-5.01"/>
+          </svg>
+          Nova Partida
+        </button>
+
+        <!-- Score -->
+        <div class="scoreboard">
+          <div class="score-item">
+            <div class="score-num x" id="score-x">0</div>
+            <div class="score-lbl">Você (X)</div>
+          </div>
+          <div class="score-item">
+            <div class="score-num d" id="score-d">0</div>
+            <div class="score-lbl">Empate</div>
+          </div>
+          <div class="score-item">
+            <div class="score-num o" id="score-o">0</div>
+            <div class="score-lbl">IA (O)</div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer>
+      Feito por <a href="#">Davi Makarov</a> &mdash; Nexus AI Engine &copy; 2025
+    </footer>
+  </div>
+
+  <script>
+    /* ═══════════════════════════════════════════════
+       SIGNATURE ANIMATION
+    ═══════════════════════════════════════════════ */
+    (function initSignature() {
+      const text = document.getElementById('sig-text');
+      const label = document.getElementById('sig-label');
+      const screen = document.getElementById('signature-screen');
+      const app = document.getElementById('app');
+
+      // Measure path length of the text element
+      // Since SVG text isn't a path, we animate stroke via dasharray trick
+      // We'll use a CSS animation on the stroke
+      const style = document.createElement('style');
+      style.textContent = `
+        #sig-text {
+          stroke-dasharray: 2000;
+          stroke-dashoffset: 2000;
+          animation: write-sig 2.2s cubic-bezier(0.4,0,0.2,1) 0.4s forwards;
+        }
+        @keyframes write-sig {
+          to { stroke-dashoffset: 0; }
+        }
+      `;
+      document.head.appendChild(style);
+
+      // Show label after writing completes
+      setTimeout(() => { label.style.opacity = '1'; }, 2900);
+
+      // Dismiss signature and reveal app
+      setTimeout(() => {
+        screen.classList.add('fade-out');
+        app.classList.add('visible');
+        setTimeout(() => screen.remove(), 900);
+      }, 4000);
+    })();
+
+
+    /* ═══════════════════════════════════════════════
+       GAME ENGINE
+    ═══════════════════════════════════════════════ */
+
+    const HUMAN = 'X';
+    const AI    = 'O';
+
+    // Win combinations: indices on the 3x3 board
+    const WIN_LINES = [
+      [0,1,2], [3,4,5], [6,7,8], // rows
+      [0,3,6], [1,4,7], [2,5,8], // cols
+      [0,4,8], [2,4,6]            // diagonals
+    ];
+
+    /** Game state */
+    let board       = Array(9).fill(null); // null | 'X' | 'O'
+    let gameOver    = false;
+    let scores      = { X: 0, O: 0, D: 0 };
+
+    /** DOM references */
+    const cells      = [...document.querySelectorAll('.cell')];
+    const statusDot  = document.getElementById('status-dot');
+    const statusText = document.getElementById('status-text');
+    const resetBtn   = document.getElementById('reset-btn');
+    const scoreX     = document.getElementById('score-x');
+    const scoreO     = document.getElementById('score-o');
+    const scoreD     = document.getElementById('score-d');
+
+
+    /* ── Utilities ── */
+
+    /** Returns winning line indices or null */
+    function checkWinner(b) {
+      for (const line of WIN_LINES) {
+        const [a, c, d] = line;
+        if (b[a] && b[a] === b[c] && b[a] === b[d]) return line;
+      }
+      return null;
+    }
+
+    /** True if no empty cells remain */
+    function isBoardFull(b) { return b.every(cell => cell !== null); }
+
+
+    /* ── Minimax (perfect AI) ── */
+
+    /**
+     * Minimax with alpha-beta pruning.
+     * Returns { score, index }
+     */
+    function minimax(b, isMaximizing, alpha, beta) {
+      const winner = checkWinner(b);
+      if (winner) return { score: isMaximizing ? -10 : 10 };
+      if (isBoardFull(b)) return { score: 0 };
+
+      let bestScore = isMaximizing ? -Infinity : Infinity;
+      let bestIndex = -1;
+
+      for (let i = 0; i < 9; i++) {
+        if (b[i] !== null) continue;
+
+        b[i] = isMaximizing ? AI : HUMAN;
+        const { score } = minimax(b, !isMaximizing, alpha, beta);
+        b[i] = null;
+
+        if (isMaximizing) {
+          if (score > bestScore) { bestScore = score; bestIndex = i; }
+          alpha = Math.max(alpha, score);
+        } else {
+          if (score < bestScore) { bestScore = score; bestIndex = i; }
+          beta = Math.min(beta, score);
+        }
+
+        if (beta <= alpha) break; // prune
+      }
+
+      return { score: bestScore, index: bestIndex };
+    }
+
+    /** Returns the best move index for the AI */
+    function getBestMove(b) {
+      return minimax(b, true, -Infinity, Infinity).index;
+    }
+
+
+    /* ── Rendering ── */
+
+    function renderCell(index, player) {
+      const cell = cells[index];
+      cell.classList.add('taken', player === HUMAN ? 'x-mark' : 'o-mark');
+      cell.innerHTML = `<span class="mark">${player}</span>`;
+
+      // Ripple effect
+      const ripple = document.createElement('div');
+      ripple.className = 'ripple';
+      const size = cell.offsetWidth;
+      ripple.style.cssText = `width:${size}px;height:${size}px;left:0;top:0;`;
+      cell.appendChild(ripple);
+      setTimeout(() => ripple.remove(), 500);
+    }
+
+    function highlightWin(line, player) {
+      line.forEach(i => {
+        cells[i].classList.add('winning');
+      });
+    }
+
+    function setStatus(text, state = 'default') {
+      statusText.textContent = text;
+      statusDot.className = 'status-dot';
+      if (state === 'amber') statusDot.classList.add('amber');
+      if (state === 'red')   statusDot.classList.add('red');
+    }
+
+    function updateScores() {
+      scoreX.textContent = scores.X;
+      scoreO.textContent = scores.O;
+      scoreD.textContent = scores.D;
+    }
+
+
+    /* ── Game Flow ── */
+
+    function handleHumanMove(index) {
+      if (gameOver || board[index] !== null) return;
+
+      // Place human mark
+      board[index] = HUMAN;
+      renderCell(index, HUMAN);
+
+      // Check result after human move
+      const winLine = checkWinner(board);
+      if (winLine) {
+        highlightWin(winLine, HUMAN);
+        setStatus('Impossível — você venceu? Recarregue o universo.', 'amber');
+        scores.X++;
+        updateScores();
+        gameOver = true;
+        return;
+      }
+      if (isBoardFull(board)) {
+        setStatus('Empate — você jogou perfeitamente.', 'amber');
+        scores.D++;
+        updateScores();
+        gameOver = true;
+        return;
+      }
+
+      // AI turn
+      setStatus('IA calculando...', 'default');
+      gameOver = true; // block input during AI thinking
+
+      setTimeout(() => {
+        const aiIndex = getBestMove(board);
+        board[aiIndex] = AI;
+        renderCell(aiIndex, AI);
+
+        const aiWinLine = checkWinner(board);
+        if (aiWinLine) {
+          highlightWin(aiWinLine, AI);
+          setStatus('IA venceu — como sempre.', 'red');
+          scores.O++;
+          updateScores();
+          // gameOver stays true
+          return;
+        }
+        if (isBoardFull(board)) {
+          setStatus('Empate — você jogou perfeitamente.', 'amber');
+          scores.D++;
+          updateScores();
+          // gameOver stays true
+          return;
+        }
+
+        gameOver = false; // unlock for next human move
+        setStatus('Sua vez — jogue com X');
+      }, 320); // slight delay for dramatic effect
+    }
+
+    function resetGame() {
+      board = Array(9).fill(null);
+      gameOver = false;
+
+      cells.forEach(cell => {
+        cell.className = 'cell';
+        cell.innerHTML = '';
+      });
+
+      setStatus('Sua vez — jogue com X');
+    }
+
+
+    /* ── Event Listeners ── */
+
+    cells.forEach(cell => {
+      cell.addEventListener('click', () => {
+        handleHumanMove(parseInt(cell.dataset.index, 10));
+      });
+    });
+
+    resetBtn.addEventListener('click', resetGame);
+
+  </script>
+</body>
+</html>
